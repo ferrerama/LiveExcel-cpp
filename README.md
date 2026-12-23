@@ -1,6 +1,6 @@
-# LiveExcel.cpp
+# LiveExcel-cpp
 
-[![CI](https://github.com/ferrerama/LiveExcel.cpp/actions/workflows/CI.yml/badge.svg)](https://github.com/ferrerama/LiveExcel.cpp/actions/workflows/CI.yml)
+[![CI](https://github.com/ferrerama/LiveExcel-cpp/actions/workflows/CI.yml/badge.svg)](https://github.com/ferrerama/LiveExcel-cpp/actions/workflows/CI.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Drive a running Excel from C++, with the same syntax as VBA.
