@@ -1,7 +1,6 @@
 // Company valuation: Excel holds the assumptions and C++ does the math.
 // Opens valuation.xlsx, or creates it. Change the blue numbers and run it again.
 #include "liveexcel.hpp"
-
 #include <vector>
 
 // The cash flows at today's value, plus everything that follows the last year.

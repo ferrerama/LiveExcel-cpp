@@ -108,6 +108,8 @@ class Value {
             case 2029: return "#NAME?";
             case 2036: return "#NUM!";
             case 2042: return "#N/A";
+            case 2045: return "#SPILL!";
+            case 2050: return "#CALC!";
             default: return "#ERROR " + std::to_string(v.scode & 0xffff);
         }
     }

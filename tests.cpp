@@ -15,6 +15,13 @@ TEST_CASE("values") {
     CHECK(xl::Value(std::numeric_limits<double>::quiet_NaN()).is_error());
     CHECK_THROWS((void)xl::Value("hello").as<double>());
     CHECK_THROWS(xl::Value(xl::Table{{1, 2}, {3}}));
+
+    xl::Value spill;
+    spill.out()->vt = VT_ERROR;
+    spill.out()->scode = static_cast<SCODE>(0x800a0000 + 2045);
+    std::ostringstream os;
+    os << spill;
+    CHECK(os.str() == "#SPILL!");
 }
 
 TEST_CASE("workbook") {
