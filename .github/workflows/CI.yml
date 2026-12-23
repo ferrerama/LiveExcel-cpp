@@ -18,8 +18,11 @@ jobs:
           cl /nologo /std:c++20 /W4 /EHsc /utf-8 valuation.cpp || exit /b 1
           cl /nologo /std:c++20 /W4 /EHsc /utf-8 /I. /DDOCTEST_CONFIG_IMPLEMENT_WITH_MAIN tests.cpp || exit /b 1
           tests.exe -tc=values
-      - name: Clang
+      - name: Clang (llvm-mingw)
         run: |
+          curl -fsSL -o llvm.zip https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-x86_64.zip || exit /b 1
+          tar -xf llvm.zip || exit /b 1
+          set "PATH=%CD%\llvm-mingw-20261117-ucrt-x86_64\bin;%PATH%"
           clang++ -std=c++20 -Wall -Wextra valuation.cpp -o valuation.exe || exit /b 1
           clang++ -std=c++20 -Wall -Wextra -I. -DDOCTEST_CONFIG_IMPLEMENT_WITH_MAIN tests.cpp -o tests.exe || exit /b 1
           tests.exe -tc=values

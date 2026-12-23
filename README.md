@@ -5,6 +5,7 @@
 
 Drive a running Excel from C++, with the same syntax as VBA.
 C++ does the math and Excel shows the results.
+For Julia, see [LiveExcel.jl](https://github.com/ferrerama/LiveExcel.jl).
 
 ```cpp
 #include "liveexcel.hpp"
@@ -24,7 +25,7 @@ int main() {
 
 Copy [liveexcel.hpp](liveexcel.hpp) next to your code. There is nothing to build or link.
 
-It needs Windows, desktop Excel and a C++20 compiler: Visual C++ or Clang.
+It needs Windows, desktop Excel and a C++20 compiler: Visual C++ or Clang ([llvm-mingw](https://github.com/mstorsjo/llvm-mingw)).
 With Visual C++, compile with `/std:c++20 /EHsc /utf-8`.
 
 ## Usage
