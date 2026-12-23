@@ -1,0 +1,69 @@
+// Tests with doctest. "values" needs no Excel; "workbook" uses a real one and a temporary file.
+#include "liveexcel.hpp"
+
+#include <doctest.h>
+
+#include <limits>
+#include <sstream>
+
+TEST_CASE("values") {
+    CHECK(xl::Value(true).as<bool>());
+    CHECK(xl::Value(5'000'000'000LL).as<long long>() == 5'000'000'000LL);
+    CHECK(xl::Value(~0ULL).as<double>() > 1e19);
+    CHECK(xl::Value("ñandú €").as<std::string>() == "ñandú €");
+    CHECK(xl::Value().as<double>() == 0);
+    CHECK(xl::Value(std::numeric_limits<double>::quiet_NaN()).is_error());
+    CHECK_THROWS((void)xl::Value("hello").as<double>());
+    CHECK_THROWS(xl::Value(xl::Table{{1, 2}, {3}}));
+}
+
+TEST_CASE("workbook") {
+    const auto file = std::filesystem::temp_directory_path() / "liveexcel_tests.xlsx";
+    std::filesystem::remove(file);
+    auto wb = workbook(file.string());
+    auto h = wb.Worksheets(1);
+
+    h.Range("A1").Value = "Interés";
+    std::string s = h.Range("A1").Value;
+    s = h.Range("A1").Value;
+    CHECK(s == "Interés");
+
+    h.Range("B1").Value = 2.5;
+    h.Range("B2").Formula = "=B1*4";
+    double d = h.Range("B2").Value;
+    CHECK(d == 10);
+    h.Range("B3").Value = h.Range("B2").Value;
+    int n = h.Cells(3, 2).Value;
+    CHECK(n == 10);
+
+    h.Range("A1").Font.Bold = true;
+    CHECK(bool(h.Range("A1").Font.Bold));
+    CHECK_FALSE(bool(h.Range("B1").Font.Bold));
+
+    auto r = h.Range("D1").put(xl::Table{{"a", "b", "c"}, {1, true, {}}});
+    CHECK(std::string(r.Address) == "$D$1:$F$2");
+    xl::Table t = r.Value;
+    REQUIRE(t.size() == 2);
+    REQUIRE(t[0].size() == 3);
+    CHECK(t[0][2].as<std::string>() == "c");
+    CHECK(t[1][0].as<int>() == 1);
+    CHECK(t[1][2].empty());
+    h.Range("H1").put(std::vector<std::vector<double>>{{1, 2}, {3, 4}});
+    CHECK(h.Range("H2").Value.get().as<double>() == 3);
+    CHECK(r.Cells(2, 1).Value.get().as<int>() == 1);
+    CHECK(h.Range("B1").End(xl::xlDown).Row.get().as<int>() == 3);
+
+    h.Range("C1").Formula = "=1/0";
+    CHECK(h.Range("C1").Value.get().is_error());
+    std::ostringstream os;
+    os << h.Range("C1").Value;
+    CHECK(os.str() == "#DIV/0!");
+
+    CHECK(std::string(h.Range("A1,C1:C5").Address) == "$A$1,$C$1:$C$5");
+    CHECK_THROWS(h.self.call("NoSuchMember"));
+    CHECK_THROWS((void)h.Range("not a range"));
+    CHECK(std::string(workbook(file.string()).Name) == "liveexcel_tests.xlsx");      // already open
+
+    wb.Close(false);
+    std::filesystem::remove(file);
+}

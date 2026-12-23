@@ -1,0 +1,25 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSLO https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h
+      # GitHub has no Excel: only the tests that do not need it run here.
+      - name: Visual C++
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /std:c++20 /W4 /EHsc /utf-8 valuation.cpp || exit /b 1
+          cl /nologo /std:c++20 /W4 /EHsc /utf-8 /I. /DDOCTEST_CONFIG_IMPLEMENT_WITH_MAIN tests.cpp || exit /b 1
+          tests.exe -tc=values
+      - name: Clang
+        run: |
+          clang++ -std=c++20 -Wall -Wextra valuation.cpp -o valuation.exe || exit /b 1
+          clang++ -std=c++20 -Wall -Wextra -I. -DDOCTEST_CONFIG_IMPLEMENT_WITH_MAIN tests.cpp -o tests.exe || exit /b 1
+          tests.exe -tc=values

@@ -1,0 +1,62 @@
+# liveexcel-cpp
+
+[![CI](https://github.com/ferrerama/liveexcel-cpp/actions/workflows/CI.yml/badge.svg)](https://github.com/ferrerama/liveexcel-cpp/actions/workflows/CI.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Drive a running Excel from C++, with the same syntax as VBA.
+C++ does the math and Excel shows the results.
+
+```cpp
+#include "liveexcel.hpp"
+
+int main() {
+    auto h = workbook("sales.xlsx").Worksheets(1);      // uses it, opens it or creates it
+
+    h.Range("A1").put(xl::Table{{"Month", "Sales"}, {"January", 1200}, {"February", 1350}});
+    h.Range("A1:B1").Font.Bold = true;
+    h.Range("B4").Formula = "=SUM(B2:B3)";
+
+    double total = h.Range("B4").Value;                 // 2550
+}
+```
+
+## Installation
+
+Copy [liveexcel.hpp](liveexcel.hpp) next to your code. There is nothing to build or link.
+
+It needs Windows, desktop Excel and a C++20 compiler: Visual C++ or Clang.
+With Visual C++, compile with `/std:c++20 /EHsc /utf-8`.
+
+## Usage
+
+| To | Write |
+|---|---|
+| Get the running Excel, or start it | `excel()` |
+| Use, open or create a workbook | `workbook("file.xlsx")` |
+| Read a cell | `double x = h.Range("A1").Value;` |
+| Read a range | `xl::Table t = h.Range("A1:C9").Value;` then `t[row][column]`, from 0 |
+| Write a table from a cell | `h.Range("A1").put(table)` |
+| Know if a cell is empty | `h.Range("A1").Value.empty()` |
+| Reach anything else in Excel | `r.self.call("Merge")`, `r.self.get("Text")`, `r.self.set("RowHeight", 20)` |
+
+- Name the type when reading: `auto x = h.Range("A1").Value;` does not compile, on purpose.
+- Text is UTF-8. Dates are read as Excel numbers.
+- Errors from Excel are thrown as `std::runtime_error`.
+- Each access is a call to Excel, so read and write whole ranges instead of cell by cell.
+- There are no events and no named arguments.
+
+[valuation.cpp](valuation.cpp) is a complete example: a company valuation with the assumptions in Excel.
+
+## Tests
+
+[tests.cpp](tests.cpp) uses [doctest](https://github.com/doctest/doctest), with `doctest.h` in the include path:
+
+```
+clang++ -std=c++20 -I. -DDOCTEST_CONFIG_IMPLEMENT_WITH_MAIN tests.cpp -o tests.exe
+```
+
+The `workbook` test needs Excel; `tests.exe -tc=values` runs without it.
+
+## License
+
+[MIT](LICENSE)
