@@ -1,7 +1,7 @@
 # LiveExcel-cpp
 
 [![CI](https://github.com/ferrerama/LiveExcel-cpp/actions/workflows/CI.yml/badge.svg)](https://github.com/ferrerama/LiveExcel-cpp/actions/workflows/CI.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-orange.svg)](LICENSE)
 
 Drive a running Excel from C++, with the same syntax as VBA.
 C++ does the math and Excel shows the results.
@@ -66,4 +66,4 @@ The `workbook` test needs Excel; `tests.exe -tc=values` runs without it.
 
 ## License
 
-[MIT](LICENSE)
+Free to use, study and modify for any noncommercial purpose (personal use, research, teaching, nonprofits, government). Selling it, or using it in a commercial product or service, is not allowed without a separate license from the author. See the [PolyForm Noncommercial License 1.0.0](LICENSE).

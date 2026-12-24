@@ -1,6 +1,6 @@
 // Drive Excel from C++ over COM, with the same syntax as VBA:
 //     workbook("sales.xlsx").Worksheets(1).Range("A1").Value = 5;
-// Windows only. C++20, header-only: include this file and nothing else. MIT license.
+// Windows only. C++20, header-only: include this file and nothing else. PolyForm Noncommercial 1.0.0 license (no commercial use).
 #pragma once
 
 #ifndef _WIN32
