@@ -38,7 +38,10 @@ With Visual C++, compile with `/std:c++20 /EHsc /utf-8`.
 | Read a range | `xl::Table t = h.Range("A1:C9").Value;` then `t[row][column]`, from 0 |
 | Write a table from a cell | `h.Range("A1").put(table)` |
 | Know if a cell is empty | `h.Range("A1").Value.empty()` |
-| Reach anything else in Excel | `r.self.call("Merge")`, `r.self.get("Text")`, `r.self.set("RowHeight", 20)` |
+| Compare | `if (h.Range("A1").Value == 3)` |
+| Know where a range is | `r.Row()`, `r.Column()`, `r.Address()`, `r.Address(false, false)` |
+| Reach any other property | `r["RowHeight"] = 20`, `h["PageSetup"]["Orientation"] = 2` |
+| Call any other method | `r.self.call("Merge")` |
 
 - Name the type when reading: `auto x = h.Range("A1").Value;` does not compile, on purpose.
 - Text is UTF-8. Dates are read as Excel numbers.

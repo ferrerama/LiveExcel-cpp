@@ -14,6 +14,11 @@ TEST_CASE("values") {
     CHECK(xl::Value().as<double>() == 0);
     CHECK(xl::Value(std::numeric_limits<double>::quiet_NaN()).is_error());
     CHECK_THROWS((void)xl::Value("hello").as<double>());
+    CHECK((xl::Value(2.5) == 2.5));
+    CHECK((xl::Value(2.5) != 2));
+    CHECK((xl::Value("ñandú") == "ñandú"));
+    CHECK((xl::Value("a") != std::string("b")));
+    CHECK((xl::Value(true) == true));
     CHECK_THROWS(xl::Value(xl::Table{{1, 2}, {3}}));
 
     xl::Value spill;
@@ -48,7 +53,19 @@ TEST_CASE("workbook") {
     CHECK_FALSE(bool(h.Range("B1").Font.Bold));
 
     auto r = h.Range("D1").put(xl::Table{{"a", "b", "c"}, {1, true, {}}});
-    CHECK(std::string(r.Address) == "$D$1:$F$2");
+    CHECK((r.Address() == "$D$1:$F$2"));
+    CHECK(r.Address(false, false) == "D1:F2");
+    auto address = r.Address();
+    CHECK((h.Range(r.Address()).Address() == address));
+    CHECK(r.Row() + 1 == 2);
+    CHECK((r.Column() == 4));
+    h.Range("G1").Value = r.Address();
+    CHECK((h.Range("G1").Value == "$D$1:$F$2"));
+
+    r["RowHeight"] = 20;
+    CHECK((r["RowHeight"] == 20));
+    r["Font"]["Italic"] = true;
+    CHECK((r.Font.Italic == true));
     xl::Table t = r.Value;
     REQUIRE(t.size() == 2);
     REQUIRE(t[0].size() == 3);
@@ -56,9 +73,9 @@ TEST_CASE("workbook") {
     CHECK(t[1][0].as<int>() == 1);
     CHECK(t[1][2].empty());
     h.Range("H1").put(std::vector<std::vector<double>>{{1, 2}, {3, 4}});
-    CHECK(h.Range("H2").Value.get().as<double>() == 3);
-    CHECK(r.Cells(2, 1).Value.get().as<int>() == 1);
-    CHECK(h.Range("B1").End(xl::xlDown).Row.get().as<int>() == 3);
+    CHECK((h.Range("H2").Value == 3));
+    CHECK((r.Cells(2, 1).Value == 1));
+    CHECK((h.Range("B1").End(xl::xlDown).Row() == 3));
 
     h.Range("C1").Formula = "=1/0";
     CHECK(h.Range("C1").Value.get().is_error());
@@ -66,10 +83,11 @@ TEST_CASE("workbook") {
     os << h.Range("C1").Value;
     CHECK(os.str() == "#DIV/0!");
 
-    CHECK(std::string(h.Range("A1,C1:C5").Address) == "$A$1,$C$1:$C$5");
+    CHECK((h.Range("A1,C1:C5").Address() == "$A$1,$C$1:$C$5"));
     CHECK_THROWS(h.self.call("NoSuchMember"));
     CHECK_THROWS((void)h.Range("not a range"));
-    CHECK(std::string(workbook(file.string()).Name) == "liveexcel_tests.xlsx");      // already open
+    CHECK(wb.FullName().ends_with("liveexcel_tests.xlsx"));
+    CHECK((workbook(file.string()).Name == "liveexcel_tests.xlsx"));      // already open
 
     wb.Close(false);
     std::filesystem::remove(file);

@@ -22,6 +22,7 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -86,6 +87,11 @@ using Table = std::vector<std::vector<Value>>;      // rows of cells: t[row][col
 template <class T>
 concept CellType = std::same_as<T, Value> || std::same_as<T, std::string> || std::same_as<T, Table> ||
                    (std::is_arithmetic_v<T> && !std::same_as<T, char>);
+
+// What a cell is compared with: r.Value == 3, r.Font.Bold == true.
+template <class T>
+concept Comparable = (std::is_arithmetic_v<T> && !std::same_as<T, char>) ||
+                     std::convertible_to<const T&, std::string_view>;
 
 // What fits in a cell (number, text, bool, empty, error), a table or an object.
 class Value {
@@ -194,6 +200,13 @@ public:
     template <CellType T> requires (!std::same_as<T, Value>)
     operator T() const { return as<T>(); }          // double x = t[0][1];
 
+    // Numbers are compared as double, so that 2.5 == 2 is false.
+    template <Comparable T> friend bool operator==(const Value& a, const T& b) {
+        if constexpr (std::same_as<T, bool>) return a.as<bool>() == b;
+        else if constexpr (std::is_arithmetic_v<T>) return a.as<double>() == static_cast<double>(b);
+        else return a.as<std::string>() == std::string_view(b);
+    }
+
     friend std::ostream& operator<<(std::ostream& os, const Value& x) {
         return os << (x.is_error() ? x.error_text() : x.as<std::string>());
     }
@@ -202,6 +215,7 @@ public:
 // ---------------------------------------------------------------- objects
 
 // Any Excel object. get, set and call reach everything that is not declared below.
+class Member;
 class Object {
     IDispatch* p = nullptr;
 
@@ -270,6 +284,7 @@ public:
         return call(name, args...);
     }
     void set(const std::string& name, const Value& x) const { invoke(name, DISPATCH_PROPERTYPUT, {x}); }
+    [[nodiscard]] Member operator[](const char* name) const;        // r["RowHeight"] = 20;
 };
 
 inline Value::Value(const Object& o) {
@@ -287,9 +302,16 @@ template <std::size_t N> struct Text {
     consteval Text(const char (&t)[N]) { std::copy_n(t, N, s); }
 };
 
+// What all the properties below share. Self has get().
+template <class Self> struct Readable {
+    [[nodiscard]] bool empty() const { return static_cast<const Self&>(*this).get().empty(); }
+    template <Comparable T> friend bool operator==(const Self& a, const T& b) { return a.get() == b; }
+    friend std::ostream& operator<<(std::ostream& os, const Self& x) { return os << x.get(); }
+};
+
 // A property that is read and assigned as in VBA. Prop<"Font", "Bold"> goes through Font first.
 // It lives in a union with the Object of its owner: they share the pointer, at no extra size.
-template <Text... Path> class Prop {
+template <Text... Path> class Prop : public Readable<Prop<Path...>> {
     IDispatch* p;
 
     template <class F> auto with_owner(F f) const {
@@ -312,14 +334,30 @@ public:
         return with_owner([](const Object& o, const char* name) { return o.get(name); });
     }
     template <CellType T> operator T() const { return get().template as<T>(); }
-    [[nodiscard]] bool empty() const { return get().empty(); }
-
-    friend std::ostream& operator<<(std::ostream& os, const Prop& x) { return os << x.get(); }
 };
+
+// Any property by its name: r["RowHeight"] = 20, h["PageSetup"]["Orientation"] = 2.
+class Member : public Readable<Member> {
+    Object owner;
+    std::string name;
+
+public:
+    Member(Object o, std::string n) : owner(std::move(o)), name(std::move(n)) {}
+    Member(const Member&) = delete;
+    void operator=(const Member& o) const { *this = o.get(); }
+    void operator=(const Value& x) const { owner.set(name, x); }
+
+    [[nodiscard]] Value get() const { return owner.get(name); }
+    template <CellType T> operator T() const { return get().as<T>(); }
+    [[nodiscard]] Member operator[](const char* member) const { return Object(get())[member]; }
+};
+
+inline Member Object::operator[](const char* name) const { return Member(*this, name); }
 
 // ---------------------------------------------------------------- range, worksheet and workbook
 
-// Only the most used members. The rest, by name: r.self.call("Merge"), r.self.set("RowHeight", 20).
+// What can be assigned is written as in VBA, r.Value = 5; what is only read is a function, r.Row().
+// Only the most used members. The rest, by name: r["RowHeight"] = 20, r.self.call("Merge").
 // The first four functions of each class are the ones C++ requires because of the union.
 
 enum Direction { xlUp = -4162, xlDown = -4121, xlToLeft = -4159, xlToRight = -4161 };
@@ -331,9 +369,6 @@ struct Range {
         Prop<"Formula"> Formula;
         Prop<"NumberFormat"> NumberFormat;
         Prop<"ColumnWidth"> ColumnWidth;
-        Prop<"Address"> Address;
-        Prop<"Row"> Row;
-        Prop<"Column"> Column;
         union {
             Prop<"Font", "Bold"> Bold;
             Prop<"Font", "Italic"> Italic;
@@ -348,7 +383,12 @@ struct Range {
     Range(const Range& o) : self(o.self) {}
     Range& operator=(const Range& o) { self = o.self; return *this; }
     ~Range() { self.~Object(); }
+    [[nodiscard]] Member operator[](const char* name) const { return self[name]; }
 
+    [[nodiscard]] int Row() const { return self.get("Row"); }
+    [[nodiscard]] int Column() const { return self.get("Column"); }
+    // r.Address() is "$A$1" and r.Address(false, false) is "A1".
+    template <class... A> [[nodiscard]] std::string Address(const A&... args) const { return self.get("Address", args...); }
     [[nodiscard]] Range Cells(int row, int col) const { return Object(self.get("Item", row, col)); }
     [[nodiscard]] Range Offset(int rows, int cols) const { return Object(self.get("Offset", rows, cols)); }
     [[nodiscard]] Range Resize(int rows, int cols) const { return Object(self.get("Resize", rows, cols)); }
@@ -375,6 +415,7 @@ struct Worksheet {
     Worksheet(const Worksheet& o) : self(o.self) {}
     Worksheet& operator=(const Worksheet& o) { self = o.self; return *this; }
     ~Worksheet() { self.~Object(); }
+    [[nodiscard]] Member operator[](const char* name) const { return self[name]; }
 
     // As in VBA, "A1,C1:C5" takes a comma. Over COM, Excel expects the list separator of Windows
     // (";" in many countries), so it is replaced, except inside a 'sheet name'.
@@ -396,15 +437,16 @@ struct Workbook {
     union {
         Object self;
         Prop<"Name"> Name;
-        Prop<"FullName"> FullName;
     };
     Workbook(Object o) : self(std::move(o)) {}
     Workbook(const Workbook& o) : self(o.self) {}
     Workbook& operator=(const Workbook& o) { self = o.self; return *this; }
     ~Workbook() { self.~Object(); }
+    [[nodiscard]] Member operator[](const char* name) const { return self[name]; }
 
     // By number, from 1, or by name.
     [[nodiscard]] Worksheet Worksheets(const Value& which) const { return Object(self.get("Worksheets", which)); }
+    [[nodiscard]] std::string FullName() const { return self.get("FullName"); }
     void Save() const { self.call("Save"); }
     void Close(bool save) const { self.call("Close", save); }
 };
