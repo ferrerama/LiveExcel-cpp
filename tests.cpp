@@ -89,6 +89,15 @@ TEST_CASE("workbook") {
     CHECK(wb.FullName().ends_with("liveexcel_tests.xlsx"));
     CHECK((workbook(file.string()).Name == "liveexcel_tests.xlsx"));      // already open
 
+    h.Range("J1").Value = 1;
+    CHECK_THROWS(live(h, "J1", [&] { h.Range("I1:K1").Value = 2; }));          // on an input
+    CHECK_THROWS(live(h, "J1", [&] { h.Range("J1").ClearContents(); }));
+    CHECK((h.Range("J1").Value == 1));
+    h.Range("J1").Value = 2;                                                    // no longer protected
+    CHECK((h.Range("J1").Value == 2));
+    h.Range("J2").Formula = "=J3+1";
+    CHECK_THROWS(live(h, "J2", [&] { h.Range("J3").Value = h.Range("J2").Value.get(); }));   // circular
+
     wb.Close(false);
     std::filesystem::remove(file);
 }

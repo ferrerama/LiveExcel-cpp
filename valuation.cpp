@@ -1,4 +1,3 @@
-// Company valuation: Excel holds the assumptions and C++ does the math, again after every change.
 #include "liveexcel.hpp"
 
 int main() {

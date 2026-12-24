@@ -297,6 +297,24 @@ inline Value::Value(const Object& o) {
     v.pdispVal->AddRef();
 }
 
+// The inputs of live() while it calculates. Writing on them would lose what the user typed.
+inline const Object* live_inputs = nullptr;
+
+inline void check_not_input(const Object& range) {
+    if (!live_inputs) return;
+    Value common;
+    try {
+        common = Object(range.get("Application")).call("Intersect", range, *live_inputs);
+    } catch (const Busy&) {
+        throw;
+    } catch (const std::runtime_error&) {
+        return;                                     // on another sheet
+    }
+    if (common.raw().vt == VT_DISPATCH && common.raw().pdispVal)
+        throw std::runtime_error("live: " + Object(common).get("Address", false, false).as<std::string>() +
+                                 " is an input: write the results in other cells");
+}
+
 // ---------------------------------------------------------------- properties
 
 // A text as a template parameter: Prop<"Value">.
@@ -330,7 +348,10 @@ public:
     Prop(const Prop&) = delete;
     void operator=(const Prop& o) const { *this = o.get(); }
     void operator=(const Value& x) const {
-        with_owner([&](const Object& o, const char* name) { o.set(name, x); });
+        with_owner([&](const Object& o, const char* name) {
+            if (std::string_view(name) == "Value" || std::string_view(name) == "Formula") check_not_input(o);
+            o.set(name, x);
+        });
     }
 
     [[nodiscard]] Value get() const {
@@ -398,7 +419,7 @@ struct Range {
     [[nodiscard]] Range End(Direction d) const { return Object(self.get("End", static_cast<int>(d))); }
     [[nodiscard]] Range CurrentRegion() const { return Object(self.get("CurrentRegion")); }
     void AutoFit() const { self.call("AutoFit"); }
-    void ClearContents() const { self.call("ClearContents"); }
+    void ClearContents() const { check_not_input(self); self.call("ClearContents"); }
 
     // Writes the whole table from the first cell and returns the range it filled.
     template <class T> Range put(const std::vector<std::vector<T>>& t) const {
@@ -534,13 +555,23 @@ inline std::vector<double> numbers(const Range& r) {
 }
 
 // Runs f when all the inputs are numbers, and again when one changes, until the workbook is closed.
+// Throws if f writes on an input, or if its results keep changing the inputs through formulas.
 template <class F> void live(const Worksheet& h, const std::string& inputs, F f) {
-    for (std::vector<double> last;; Sleep(500)) {
+    int circular = 0;                               // runs in a row that changed their own inputs
+    for (std::vector<double> last;; Sleep(circular ? 50 : 500)) {
         try {
-            const std::vector<double> now = numbers(h.Range(inputs));
-            if (now.empty() || now == last) continue;
-            f();
+            const Range r = h.Range(inputs);
+            const std::vector<double> now = numbers(r);
+            if (now.empty() || now == last) { circular = 0; continue; }
+            {
+                struct Guard { ~Guard() { live_inputs = nullptr; } } guard;
+                live_inputs = &r.self;
+                f();
+            }
             last = now;
+            circular = numbers(r) == now ? 0 : circular + 1;
+            if (circular == 100)
+                throw std::runtime_error("live: the results keep changing the inputs " + inputs);
         } catch (const Busy&) {                     // a cell is being edited: try again
         } catch (const std::runtime_error&) {
             try { (void)h.self.get("Name"); } catch (const std::runtime_error&) { return; }     // closed

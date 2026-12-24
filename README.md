@@ -49,6 +49,7 @@ With Visual C++, compile with `/std:c++20 /EHsc /utf-8`.
 - Errors from Excel are thrown as `std::runtime_error`.
 - Each access is a call to Excel, so read and write whole ranges instead of cell by cell.
 - There are no events: `live` reads the inputs twice a second, waits while one is missing and returns when the workbook is closed.
+- Inside `live`, write the results outside the inputs: writing on an input throws and leaves it as it was. It also throws if the results keep changing the inputs through formulas.
 - There are no named arguments.
 
 [valuation.cpp](valuation.cpp) is a complete example: a company valuation with the assumptions in Excel.
