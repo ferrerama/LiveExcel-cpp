@@ -42,12 +42,14 @@ With Visual C++, compile with `/std:c++20 /EHsc /utf-8`.
 | Know where a range is | `r.Row()`, `r.Column()`, `r.Address()`, `r.Address(false, false)` |
 | Reach any other property | `r["RowHeight"] = 20`, `h["PageSetup"]["Orientation"] = 2` |
 | Call any other method | `r.self.call("Merge")` |
+| Recalculate when Excel changes | `live(h, "B2:B7,B9:F9", [&] { ... });` with the inputs and what to run |
 
 - Name the type when reading: `auto x = h.Range("A1").Value;` does not compile, on purpose.
 - Text is UTF-8. Dates are read as Excel numbers.
 - Errors from Excel are thrown as `std::runtime_error`.
 - Each access is a call to Excel, so read and write whole ranges instead of cell by cell.
-- There are no events and no named arguments.
+- There are no events: `live` reads the inputs twice a second, waits while one is missing and returns when the workbook is closed.
+- There are no named arguments.
 
 [valuation.cpp](valuation.cpp) is a complete example: a company valuation with the assumptions in Excel.
 

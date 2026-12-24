@@ -43,6 +43,9 @@ namespace xl {
 
 // ---------------------------------------------------------------- text and errors
 
+// Excel does not answer: a cell is being edited or a dialog is open.
+struct Busy : std::runtime_error { using std::runtime_error::runtime_error; };
+
 // C++ uses UTF-8 and COM uses UTF-16.
 inline std::wstring wide(const std::string& s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
@@ -227,7 +230,7 @@ class Object {
             const auto code = static_cast<unsigned>(hr);
             if (code != 0x80010001 && code != 0x8001010a && code != 0x800ac472) return hr;
             if (GetTickCount64() > deadline)
-                throw std::runtime_error("Excel is busy: is a cell being edited or a dialog open?");
+                throw Busy("Excel is busy: is a cell being edited or a dialog open?");
             Sleep(50);
         }
     }
@@ -512,7 +515,42 @@ inline Workbook workbook(const std::string& file) {
     return b;
 }
 
+// ---------------------------------------------------------------- live calculation
+
+// The numbers of a range, "A1:A3,C1" included; none while a cell is empty or is not a number.
+inline std::vector<double> numbers(const Range& r) {
+    std::vector<double> out;
+    const Object areas = r.self.get("Areas");
+    const int n = areas.get("Count");
+    for (int i = 1; i <= n; ++i) {
+        const Table t = Object(areas.get("Item", i)).get("Value2");     // plain, also if it is currency
+        for (const auto& row : t)
+            for (const auto& cell : row) {
+                if (cell.raw().vt != VT_R8) return {};
+                out.push_back(cell);
+            }
+    }
+    return out;
+}
+
+// Runs f when all the inputs are numbers, and again when one changes, until the workbook is closed.
+template <class F> void live(const Worksheet& h, const std::string& inputs, F f) {
+    for (std::vector<double> last;; Sleep(500)) {
+        try {
+            const std::vector<double> now = numbers(h.Range(inputs));
+            if (now.empty() || now == last) continue;
+            f();
+            last = now;
+        } catch (const Busy&) {                     // a cell is being edited: try again
+        } catch (const std::runtime_error&) {
+            try { (void)h.self.get("Name"); } catch (const std::runtime_error&) { return; }     // closed
+            throw;
+        }
+    }
+}
+
 }  // namespace xl
 
 using xl::excel;
+using xl::live;
 using xl::workbook;
