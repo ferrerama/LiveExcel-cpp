@@ -35,7 +35,7 @@ With Visual C++, compile with `/std:c++20 /EHsc /utf-8`.
 | Get the running Excel, or start it | `excel()` |
 | Use, open or create a workbook | `workbook("file.xlsx")` |
 | Read a cell | `double x = h.Range("A1").Value;` |
-| Read a range | `xl::Table t = h.Range("A1:C9").Value;` then `t[row][column]`, from 0 |
+| Read a range | `xl::Table t = h.Range("A1:C9").Value;` then `t(row, column)` from 1, as in VBA, or `t[row][column]` from 0 |
 | Write a table from a cell | `h.Range("A1").put(table)` |
 | Know if a cell is empty | `h.Range("A1").Value.empty()` |
 | Compare | `if (h.Range("A1").Value == 3)` |

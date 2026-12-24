@@ -84,7 +84,14 @@ inline void check(HRESULT hr, const std::string& where) {
 
 class Object;
 class Value;
-using Table = std::vector<std::vector<Value>>;      // rows of cells: t[row][column], from 0
+
+// Rows of cells. t(row, column) counts from 1 and checks the bounds, as in VBA;
+// t[row][column] counts from 0, as in C++. Both reach the same cell: t(1, 1) is t[0][0].
+struct Table : std::vector<std::vector<Value>> {
+    using std::vector<std::vector<Value>>::vector;
+    Value& operator()(std::ptrdiff_t row, std::ptrdiff_t column);
+    const Value& operator()(std::ptrdiff_t row, std::ptrdiff_t column) const;
+};
 
 // What a cell converts to. Not char: it would make `text = cell` ambiguous.
 template <class T>
@@ -215,10 +222,37 @@ public:
     }
 };
 
+inline const Value& Table::operator()(std::ptrdiff_t row, std::ptrdiff_t column) const {
+    const auto i = static_cast<std::size_t>(row - 1), j = static_cast<std::size_t>(column - 1);   // 0 wraps
+    if (i >= size() || j >= (*this)[i].size())
+        throw std::out_of_range("Excel: subscript out of range (" + std::to_string(row) + ", " +
+                                std::to_string(column) + ")");
+    return (*this)[i][j];
+}
+
+inline Value& Table::operator()(std::ptrdiff_t row, std::ptrdiff_t column) {
+    return const_cast<Value&>(std::as_const(*this)(row, column));
+}
+
 // ---------------------------------------------------------------- objects
 
 // Any Excel object. get, set and call reach everything that is not declared below.
 class Member;
+class Object;
+inline void check_not_input(const Object& range);
+
+// Whether the call changes what cells hold. Names ignore case, as in VBA.
+inline bool writes_cells(const std::string& name, WORD kind) {
+    static constexpr std::string_view puts[] = {"Value", "Value2", "Formula", "Formula2", "FormulaR1C1",
+                                                "Formula2R1C1", "FormulaLocal", "FormulaR1C1Local", "FormulaArray"};
+    static constexpr std::string_view methods[] = {"ClearContents", "Clear", "Delete"};
+    auto same = [&](std::string_view s) {
+        return std::ranges::equal(name, s, [](char a, char b) { return (a | 0x20) == (b | 0x20); });
+    };
+    return kind == DISPATCH_PROPERTYPUT ? std::ranges::any_of(puts, same)
+                                        : (kind & DISPATCH_METHOD) && std::ranges::any_of(methods, same);
+}
+
 class Object {
     IDispatch* p = nullptr;
 
@@ -237,6 +271,7 @@ class Object {
 
     Value invoke(const std::string& name, WORD kind, std::vector<Value> args) const {
         if (!p) throw std::runtime_error("Excel: " + name + " on an empty object");
+        if (writes_cells(name, kind)) check_not_input(*this);      // inside live()
         std::wstring w = wide(name);
         LPOLESTR text = w.data();
         DISPID id = 0;
@@ -348,10 +383,7 @@ public:
     Prop(const Prop&) = delete;
     void operator=(const Prop& o) const { *this = o.get(); }
     void operator=(const Value& x) const {
-        with_owner([&](const Object& o, const char* name) {
-            if (std::string_view(name) == "Value" || std::string_view(name) == "Formula") check_not_input(o);
-            o.set(name, x);
-        });
+        with_owner([&](const Object& o, const char* name) { o.set(name, x); });
     }
 
     [[nodiscard]] Value get() const {
@@ -419,7 +451,7 @@ struct Range {
     [[nodiscard]] Range End(Direction d) const { return Object(self.get("End", static_cast<int>(d))); }
     [[nodiscard]] Range CurrentRegion() const { return Object(self.get("CurrentRegion")); }
     void AutoFit() const { self.call("AutoFit"); }
-    void ClearContents() const { check_not_input(self); self.call("ClearContents"); }
+    void ClearContents() const { self.call("ClearContents"); }
 
     // Writes the whole table from the first cell and returns the range it filled.
     template <class T> Range put(const std::vector<std::vector<T>>& t) const {

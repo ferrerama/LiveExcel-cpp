@@ -4,18 +4,22 @@ int main() {
     const auto h = workbook("valuation.xlsx").Worksheets(1);
 
     live(h, "B2:B7,B9:F9", [&] {
-        const double ke = h.Range("B2").Value;          // cost of equity
-        const double kd = h.Range("B3").Value;          // cost of debt
-        const double tax = h.Range("B4").Value;
-        const double g = h.Range("B5").Value;           // growth
-        const double equity = h.Range("B6").Value;
-        const double debt = h.Range("B7").Value;
+        // Two reads instead of one per cell: each read is a call to Excel
+        const xl::Table in = h.Range("B2:B7").Value;
+        const xl::Table flows = h.Range("B9:F9").Value;
+
+        const double ke = in(1, 1);                     // cost of equity
+        const double kd = in(2, 1);                     // cost of debt
+        const double tax = in(3, 1);
+        const double g = in(4, 1);                      // growth
+        const double equity = in(5, 1);
+        const double debt = in(6, 1);
 
         const double wacc = (equity * ke + debt * kd * (1 - tax)) / (equity + debt);
 
         double value = 0, flow = 0, discount = 1;
         for (int year = 1; year <= 5; ++year) {
-            flow = h.Range("B9:F9").Cells(1, year).Value;
+            flow = flows(1, year);
             discount /= 1 + wacc;
             value += flow * discount;
         }

@@ -21,6 +21,27 @@ TEST_CASE("values") {
     CHECK((xl::Value(true) == true));
     CHECK_THROWS(xl::Value(xl::Table{{1, 2}, {3}}));
 
+    xl::Table t{{1, 2, 3}, {4, 5, 6}};          // as in VBA, from 1; as in C++, from 0
+    CHECK((t(1, 1) == 1));
+    CHECK((t(2, 3) == 6));
+    CHECK((t(2, 1) == t[1][0].as<double>()));
+    t(1, 2) = 9;
+    CHECK((t[0][1] == 9));
+    const xl::Table& c = t;
+    CHECK((c(2, 2) == 5));
+    CHECK_THROWS_AS((void)t(0, 1), std::out_of_range);
+    CHECK_THROWS_AS((void)t(3, 1), std::out_of_range);
+    CHECK_THROWS_AS((void)t(1, 4), std::out_of_range);
+    CHECK_THROWS_AS((void)t(-1, 1), std::out_of_range);
+
+    // What live() protects, by any route and in any case
+    CHECK(xl::writes_cells("Value", DISPATCH_PROPERTYPUT));
+    CHECK(xl::writes_cells("formula", DISPATCH_PROPERTYPUT));
+    CHECK(xl::writes_cells("ClearContents", DISPATCH_METHOD | DISPATCH_PROPERTYGET));
+    CHECK_FALSE(xl::writes_cells("Value", DISPATCH_METHOD | DISPATCH_PROPERTYGET));
+    CHECK_FALSE(xl::writes_cells("RowHeight", DISPATCH_PROPERTYPUT));
+    CHECK_FALSE(xl::writes_cells("Intersect", DISPATCH_METHOD | DISPATCH_PROPERTYGET));
+
     xl::Value spill;
     spill.out()->vt = VT_ERROR;
     spill.out()->scode = static_cast<SCODE>(0x800a0000 + 2045);
@@ -72,6 +93,8 @@ TEST_CASE("workbook") {
     CHECK(t[0][2].as<std::string>() == "c");
     CHECK(t[1][0].as<int>() == 1);
     CHECK(t[1][2].empty());
+    CHECK(t(1, 3).as<std::string>() == "c");
+    CHECK((t(2, 1) == 1));
     h.Range("H1").put(std::vector<std::vector<double>>{{1, 2}, {3, 4}});
     CHECK((h.Range("H2").Value == 3));
     CHECK((r.Cells(2, 1).Value == 1));
@@ -94,6 +117,10 @@ TEST_CASE("workbook") {
     CHECK_THROWS(live(h, "J1", [&] { h.Range("J1").ClearContents(); }));
     CHECK((h.Range("J1").Value == 1));
     h.Range("J1").Value = 2;                                                    // no longer protected
+    CHECK((h.Range("J1").Value == 2));
+    CHECK_THROWS(live(h, "J1", [&] { h.Range("J1")["Value"] = 3; }));          // by name
+    CHECK_THROWS(live(h, "J1", [&] { h.Range("J1").self.set("formula", "=1"); }));
+    CHECK_THROWS(live(h, "J1", [&] { h.Range("J1").self.call("Clear"); }));
     CHECK((h.Range("J1").Value == 2));
     h.Range("J2").Formula = "=J3+1";
     CHECK_THROWS(live(h, "J2", [&] { h.Range("J3").Value = h.Range("J2").Value.get(); }));   // circular
